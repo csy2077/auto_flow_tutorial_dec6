@@ -5,7 +5,7 @@ import os
 from openai import OpenAI
 
 
-def refactor_all_code(clean_md_path: str, config: dict, output_dir: str) -> str:
+def refactor_all_code(clean_md_path: str, command: str, config: dict, output_dir: str) -> str:
     """
     终极版：直接从 Markdown 提取所有代码 → 一次性四轮并行重构 → 保证零重复
     """
@@ -41,7 +41,7 @@ def refactor_all_code(clean_md_path: str, config: dict, output_dir: str) -> str:
             temperature=0.0,
             max_tokens=4000,
             messages=[
-                {"role": "system", "content": prompt_template.format(full_code=full_code)},
+                {"role": "system", "content": prompt_template.format(full_code=full_code, command = command)},
                 {"role": "user", "content": f"Extract and refactor only the {name} part. No duplication."}
             ]
         )

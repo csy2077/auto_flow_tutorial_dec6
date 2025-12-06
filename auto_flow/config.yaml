@@ -1,43 +1,149 @@
 llm:
-  provider: openai
-  api_key: sk-x4SsDbx5dWVAXHDhfFQcS9z1VId0sGOQImbLFFW4lqmMsUdz
-  model: gpt-4o 
-  temperature: 0.0  # For deterministic JSON outputs
+  code:
+    provider: openai
+    api_key: sk-Q16sT2CI37GhzbcfGqluNhNXiecWaLi5nMVwMhW7BKZYPp74
+    base_url: https://api.whatai.cc/v1
+    model: claude-opus-4-5-20251101
+    ## model: gemini-3-pro-preview
+    temperature: 0.0  # For deterministic JSON outputs
+  writer:
+    provider: openai
+    api_key: sk-l9Bz6YoNYxaLrVPdPhdhHTvQVOElJoGfncnipg0U0C5aqLzy
+    base_url: https://api.whatai.cc/v1
+    # model: claude-opus-4-5-20251101
+    model: gemini-3-pro-preview
+    temperature: 0.0  # For deterministic JSON outputs
+  writer2:
+    provider: openai
+    api_key: "not-needed"
+    base_url: http://172.31.51.159:8001/v1
+    # model: claude-opus-4-5-20251101
+    model: Qwen/Qwen3-32B
+    temperature: 0.0  # For deterministic JSON outputs
+    enable_thinking: False
+  verified_coder:
+   api_type: "openai"  # or azure / ollama / groq etc.
+   base_url: "http://172.31.51.159:8080/v1"
+   api_key: "not-needed"
+   model: Qwen/Qwen3-Coder-30B-A3B-Instruct
+   temperature: 0
+  embedding_model:
+   provider: openai
+   api_key: sk-l9Bz6YoNYxaLrVPdPhdhHTvQVOElJoGfncnipg0U0C5aqLzy
+   model: text-embedding-3-small
+   temperature: 0.0  # For deterministic JSON outputs
+   base_url: https://api.whatai.cc/v1
+   
 
 prompts:
+  clean_up_code: |
+    You are an expert computational scientist and good at coding.
+    
+    You are provided with a complete, self-contained code to implement a certain computational algorithms.
+    
+    The code is kind of out-dated and not structured. You should clean up the code and rearrange the main workline into 4 functions:
+
+    1. load_and_preprocess_data(): which is used to load the data and do the preprocessing 
+    2. forward_operator(): which is used to act as the observation operator, which is the A in the y = A(x)+ n, for efficient used in the optimization process, the forward_operator should be a function which only has tensor input and tensor output.
+    construct the observation operator or the forward operator in the computational imaging problem
+    3. run_inversion(): which is using the forward operator function to solve the inverse problem, mainly including the inversion/training/optimization part.
+    4. evaluate_results(): which is used to evaluate the results of the whole process, containing common computational metric like RMSE, SSIM and visualization methods. This function should return all the computational metric and results.
+
+    You should organize the provided code mainly into the above 4 functions, and it is common for the provided code containing helper functions, you should gather all these helper functions and put them before the 4 functions.
+    The provided code is:
+    {full_code}
+
+    And the provided code could be run by the command {command}
+
+    The code you give will be tested with the same command, so also keep your code would be runnable under the same command.
+    IMPORTANT: You MUST wrap the entire Python code in a single markdown block
+    starting with ```python and ending with ```. Do not include any text outside the code block!.
+  clean_up_code_2: |
+    You are an expert computational scientist and good at coding.
+
+    You are provided with a complete, self-contained code to implement a computational imaging algorithm. This code acts as a solver for an inverse problem, which might be based on **classical optimization** (e.g., ADMM, Gradient Descent) OR a **learning-based method** (e.g., Deep Image Prior, Generative Models).
+
+    The code is currently outdated and unstructured. You must clean up the code and rearrange the main workflow into 4 specific functions.
+
+    **CRITICAL REQUIREMENT - SERIALIZATION:**
+    To allow for modular testing and caching, the inputs and return values of the 4 main functions must be **serializable using `dill`**.
+    - Do not return generators, open file handlers, or unpicklable local objects.
+    - Return clean data structures (Tensors, dictionaries, lists) or serializable model states.
+
+    **The 4 Main Functions:**
+
+    1. `load_and_preprocess_data(...)`:
+      - **Purpose:** Load raw data and perform preprocessing.
+      - **Output:** Must return the processed data objects (e.g., measurement `y`, ground truth `x`, masks) directly.
+
+    2. `construct_forward_operator(...)`:
+      - **Purpose:** Performs the **setup phase** of the observation model (e.g., pre-computing DFT matrices, loading NUFFT trajectories, setting up indices on the GPU).
+      - **Logic:** This function should act as a **Factory**. It takes the setup parameters/matrices as input and defines/returns the actual forward pass function (a closure).
+      - **Output:** Must return a **callable function** (the operator `A`).
+        - *Constraint on the returned callable:* The returned function `A` must take a Tensor (image `x`) as input and return Tensors (measurements `y`) as output.
+    3. `run_inversion(...)`:
+      - **Purpose:** Executes the core inversion strategy.
+        - *Case A (Optimization):* Performs the iterative minimization and produces the final reconstruction.
+        - *Case B (Learning/Generative):* Trains the model or optimizes the latent code to approximate the posterior/solution.
+      - **Output:** Must return a **serializable Solution Object**.
+        - If this is an optimization method, return the **Reconstructed Tensor**.
+        - If this is a generative/training method, return the **Model Checkpoint** (state_dict) or the trained model object.
+
+    4. `evaluate_results(...)`:
+      - **Purpose:** Evaluates the quality of the inversion.
+      - **Logic:**
+        - Accepts the **Solution Object** from `run_inversion`.
+        - **Step 1 (Inference):** If the input is a Model/Checkpoint, perform sampling or forward pass to generate the final image estimate. If the input is already a Tensor, use it directly.
+        - **Step 2 (Metrics):** Calculate metrics (e.g., PSNR, SSIM) against the ground truth.
+      - **Output:** Should return a dictionary containing the metric values and the final image estimate (as a Tensor/Array) for visualization.
+
+    **Instructions:**
+    1. Gather all helper functions (including Model architecture definitions if applicable) and place them before the 4 main functions.
+    2. Ensure the code remains runnable using the command: `{command}`.
+    3. Organize the `if __name__ == "__main__":` block to call these 4 functions strictly in sequence:
+      `data = ...` -> `op = ...` -> `solution = run_inversion(data, op)` -> `metrics = evaluate_results(solution, data)`
+
+    The provided code is:
+    {full_code}
+
+    IMPORTANT: You MUST wrap the entire Python code in a single markdown block starting with ```python and ending with ```. Do not include any text outside the code block!
   refactor_data_preprocess: |
     You are an expert scientific code refactomer.
     From the entire paper code below, extract and rewrite ONLY the data-related part as a standalone function.
     DO NOT include any forward modeling or inversion code.
-
+ 
     Function must be named:
     def load_and_preprocess_data() -> dict:
 
-    Return dict must contain at least: 
-    - observed_data: Tensor
-    - initial_model: Tensor  
-    - geometry: dict (grid, sources, receivers, etc.)
-    - metadata: any constants like dt, freq, etc.
+    For the function, containing a input-output illustration:
+    for each of the inputs and outputs, briefly explain its physics meaning and the data type.
 
     Rules:
-    - If data is synthetic → generate it here
-    - If real → provide download link + loading code
     - Add detailed English comments
     - Use type hints and shape annotations
     - NO forward/inverse code allowed, even one line!
+    - Also contain a suitable unit test based on the provided code and command
 
     Full paper code:
     {full_code}
 
+    The command to run the full paper code, containing some pre-defined hyperparameters
+    {command}
+
     Output ONLY the function, no extra text.
+
+    This function must be self-contained. If there is also some helper functions, include the helper function inside the main function.
 
   refactor_forward_operator: |
     CRITICAL: Extract the PHYSICS FORWARD MODELING part ONLY.
     Even if it's embedded 5 layers deep in the inversion loop, you MUST isolate it perfectly.
 
     Output exactly one pure function. Choose the best signature:
-    Preferred: def forward_operator(model: torch.Tensor, geometry: dict) -> torch.Tensor:
+    Preferred: def forward_operator() -> torch.Tensor:
     Or numpy version if paper uses numpy/scipy.
+
+    For the function, containing a input-output illustration:
+    for each of the inputs and outputs, briefly explain its physics meaning and the data type.
 
     Absolute rules (violate any = fail):
     1. NO inversion/optimizer/gradient/loss code allowed
@@ -46,11 +152,18 @@ prompts:
     4. Must match the paper's numerical scheme exactly (FDM/FEM/spectral etc.)
     5. Add physics explanation comments
     6. If multiple forward calls exist, keep only the core one
+    7. Also contain a suitable unit test based on the provided code and command
 
     Full paper code:
     {full_code}
 
+    The command to run the full paper code, containing some pre-defined hyperparameters
+    {command}
+
     Return ONLY the function.
+
+    This function must be self-contained. If there is also some helper functions, include the helper function inside the main function.
+
 
   refactor_inverse_algorithm: |
     Rewrite ONLY the inversion/training/optimization part.
@@ -69,23 +182,29 @@ prompts:
     Full paper code:
     {full_code}
 
+    The command to run the full paper code, containing some pre-defined hyperparameters
+    {command}
+
     Return ONLY the complete function.
 
+    This function must be self-contained. If there is also some helper functions, include the helper function inside the main function.
+
+
   refactor_evaluation: |
-    Create a clean evaluation function using results from above.
+    Create a clean evaluation function using results from above. The evaluation process might include computational metric and visualization results, remember to include both.
 
-    def evaluate_results(
-        observed_data: torch.Tensor,
-        predicted_data: torch.Tensor
-    ):
+    def evaluate_results()
 
-    Must:
-    - Compute PSNR, SSIM, RMSE, Relative L2
-    - Plot 3 subplots and save to ./results/
-    - NO forward/inverse/data code repeated
 
     Full paper code:
     {full_code}
+
+    The command to run the full paper code, containing some pre-defined hyperparameters
+    {command}
+
+    This function must be self-contained. If there is also some helper functions, include the helper function inside the main function.
+
+
 
   tutorial_section: |
     You are a top scientific computing tutorial author writing "FPM-INR Paper Full Reproduction Tutorial".

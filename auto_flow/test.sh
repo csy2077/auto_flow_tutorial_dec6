@@ -1,1 +1,1 @@
-python run_pipeline.py --pdf input/fpm.pdf --code input/code.md --output_dir output/
+python run_pipeline.py --pdf input/fpm.pdf --code input/code.md --running command --output_dir output/

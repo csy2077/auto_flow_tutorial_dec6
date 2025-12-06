@@ -15,7 +15,7 @@ SECTIONS = [
     {"n": 10, "title": "Result Reproduction and Visualization Comparison"}
 ]
 
-def write_tutorial_sections(summary_path, code_path, config, output_dir):
+def write_tutorial_sections(summary_path, code_path, config, output_dir, tutorial_name):
     # 读取summary和code
     summary = {}
     if summary_path is not None and os.path.exists(summary_path):
@@ -27,7 +27,7 @@ def write_tutorial_sections(summary_path, code_path, config, output_dir):
 
     client = OpenAI(api_key=config['llm']['api_key'], base_url="https://api.whatai.cc/v1")
     previous_sections = ""
-    tutorial_content = "# FPM Paper Full Reproduction Tutorial\n\n"
+    tutorial_content = f"# {tutorial_name} Full Reproduction Tutorial\n\n"
 
     for section in SECTIONS:
         # 根据章节号决定是否需要代码
